@@ -49,8 +49,8 @@ def fail(message):
     raise SystemExit(message)
 
 
-def run(arguments):
-    result = subprocess.run([str(arg) for arg in arguments], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+def run(arguments, stdin=None):
+    result = subprocess.run([str(arg) for arg in arguments], stdin=stdin, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     if result.returncode:
         # Commands here contain only local PostgreSQL paths, never API keys or passwords.
         print(result.stderr.strip(), file=sys.stderr)
@@ -117,13 +117,20 @@ if managed:
     with psycopg.connect(host=str(sockets), port=database_port, user=owner, dbname='postgres', autocommit=True) as admin:
         exists = admin.execute('SELECT 1 FROM pg_database WHERE datname = %s', (database_name,)).fetchone()
         if not exists:
-            dump = repo / 'final_database_dump.sql'
+            dump = repo / 'final_database_dump.sql.gz'
             if not dump.is_file():
-                fail('The team database dump final_database_dump.sql is missing.')
+                fail('The team database dump final_database_dump.sql.gz is missing.')
             admin.execute('CREATE DATABASE cse412_semiconductor')
             print('Loading the team database dump for the first time...', flush=True)
-            run([binaries / 'psql', '-X', '-q', '--single-transaction', '-v', 'ON_ERROR_STOP=1',
-                 '-h', sockets, '-p', database_port, '-U', owner, '-d', database_name, '-f', dump])
+            with subprocess.Popen(['gzip', '-dc', '--', str(dump)], stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL) as unpack:
+                try:
+                    run([binaries / 'psql', '-X', '-q', '--single-transaction', '-v', 'ON_ERROR_STOP=1',
+                         '-h', sockets, '-p', database_port, '-U', owner, '-d', database_name], stdin=unpack.stdout)
+                finally:
+                    unpack.stdout.close()
+                if unpack.wait():
+                    fail('The compressed database dump could not be read completely. Existing files were preserved.')
         if not admin.execute('SELECT 1 FROM pg_roles WHERE rolname = %s', (reader,)).fetchone():
             admin.execute('CREATE ROLE cse412_reader LOGIN')
         admin.execute('GRANT CONNECT ON DATABASE cse412_semiconductor TO cse412_reader')

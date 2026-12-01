@@ -1,6 +1,7 @@
 -- CSE 412 semiconductor simulation database: rev0.
--- PostgreSQL 16. Fresh installation only; population is in sample_data.sql.
--- Source records are exported rows, not necessarily events. See README.md.
+-- PostgreSQL 16. Schema reference; normal setup uses ../final_database_dump.sql.gz.
+-- Do not run this after restoring the dump. Source rows are not necessarily events.
+-- See the repository README.md for setup and data limitations.
 BEGIN;
 
 CREATE SCHEMA cse412;

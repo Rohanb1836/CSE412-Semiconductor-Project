@@ -46,15 +46,25 @@ class BackendTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertIsNone(response.json()["operation"])
                 self.assertEqual(response.json()["rows"], [])
+                self.assertEqual(response.json()["answer_status"], "unsupported")
+                self.assertIsNone(response.json()["answer"])
 
     def test_component_filter_rejected(self):
         response = self.client.post("/query/components", json={"experiment": "cfg-3-2-1"})
         self.assertEqual(response.status_code, 400)
 
     def test_invalid_question_rejected(self):
-        for payload in [{}, {"question": ""}, {"question": "x" * 2001}]:
+        for payload in [{}, {"question": ""}, {"question": "x" * 2001},
+                        {"question": "Show coverage", "experiment": "x" * 101}]:
             with self.subTest(payload=payload):
                 self.assertEqual(self.client.post("/ask", json=payload).status_code, 422)
+
+    def test_conflicting_experiment_selection_rejected(self):
+        response = self.client.post("/ask", json={
+            "question": "Show coverage for cfg-3-2-1", "experiment": "cfg-0-6-0",
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("different experiment", response.json()["detail"])
 
     @unittest.skipIf(os.getenv("DATABASE_URL"), "This check is for a missing database connection.")
     def test_missing_database_returns_an_error(self):
@@ -104,11 +114,19 @@ class GeminiTests(unittest.TestCase):
     @unittest.skipUnless(os.getenv("DATABASE_URL"), "DATABASE_URL is required for the full question-to-database check.")
     def test_question_returns_postgresql_results(self):
         with TestClient(main.app) as client:
-            response = client.post("/ask", json={"question": "Show experiment configurations"})
+            response = client.post("/ask", json={
+                "question": "Show completion counts", "experiment": "cfg-3-2-1",
+            })
         self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(response.json()["routing"], "gemini")
-        self.assertEqual(response.json()["operation"], "experiments")
-        self.assertIsInstance(response.json()["rows"], list)
+        result = response.json()
+        self.assertEqual(result["routing"], "gemini")
+        self.assertEqual(result["operation"], "completion")
+        self.assertEqual(result["experiment_filter"], "cfg-3-2-1")
+        self.assertTrue(result["rows"])
+        self.assertEqual(result["answer_status"], "generated", result)
+        self.assertTrue(result["answer"].strip())
+        self.assertEqual(result["answer_rows"], len(result["rows"]))
+        self.assertTrue(result["inference"] is None or isinstance(result["inference"], str))
 
 
 if __name__ == "__main__":

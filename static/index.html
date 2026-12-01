@@ -18,6 +18,12 @@
     <section aria-labelledby="question-heading">
       <h2 id="question-heading">Ask a question</h2>
       <form id="question-form">
+        <label for="experiment-select">Experiment</label>
+        <select id="experiment-select" name="experiment" aria-describedby="experiment-help experiment-status" disabled>
+          <option value="">All experiments</option>
+        </select>
+        <p id="experiment-status" class="help" role="status" aria-live="polite">Loading experiments…</p>
+        <p id="experiment-help" class="help">Questions and examples use this selection. Component capabilities are shared across experiments.</p>
         <label for="question">Your question</label>
         <textarea id="question" name="question" rows="3" maxlength="2000" required
           aria-describedby="question-help"></textarea>
@@ -28,15 +34,26 @@
 
     <section aria-labelledby="examples-heading">
       <h2 id="examples-heading">Example questions</h2>
-      <p class="help">Select an example to ask it.</p>
+      <p class="help">Select an example to ask it using the experiment selected above.</p>
       <div class="examples">
         <button type="button" data-question="Show experiment configurations">Experiment configurations</button>
-        <button type="button" data-question="Show all source file coverage">File coverage</button>
+        <button type="button" data-question="Show source file coverage">File coverage</button>
         <button type="button" data-question="List component capabilities">Component capabilities</button>
         <button type="button" data-question="Show recorded queue values">Recorded queues</button>
         <button type="button" data-question="Show completion counts">Completion counts</button>
         <button type="button" data-question="List data issues">Data issues</button>
       </div>
+    </section>
+
+    <section id="answer-section" aria-labelledby="answer-heading" aria-busy="false">
+      <h2 id="answer-heading">Answer</h2>
+      <p id="answer-status" role="status" aria-live="polite">Ask a question to see an explanation of the results.</p>
+      <p id="answer-text" hidden></p>
+      <div id="inference" hidden>
+        <h3>Possible interpretation</h3>
+        <p id="inference-text"></p>
+      </div>
+      <p id="answer-source" class="help" hidden></p>
     </section>
 
     <section id="results" aria-labelledby="results-heading" aria-busy="false">
@@ -47,8 +64,9 @@
         <h3 id="result-title"></h3>
         <p id="description"></p>
         <p id="result-message"></p>
-        <p id="experiment" class="help" hidden></p>
+        <p id="experiment" class="scope" hidden></p>
       </div>
+      <p id="result-limit" class="notice" hidden></p>
       <p id="empty-result" hidden>No matching records were found. Try a different question or experiment identifier.</p>
       <div id="table-container" class="table-container" role="region" aria-label="Results table" tabindex="0" hidden>
         <table id="results-table">

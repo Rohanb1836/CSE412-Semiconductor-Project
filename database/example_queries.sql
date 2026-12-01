@@ -1,9 +1,12 @@
--- CSE 412 rev0. Read-only examples for sample_data.sql and later full imports.
+-- CSE 412. Read-only examples for the full saved database.
+-- Run after ./start.sh has prepared PostgreSQL; see the repository README.md.
+\set ON_ERROR_STOP on
+\pset pager off
 -- Rows from different files are NEVER joined by timestamp or row position.
 BEGIN READ ONLY;
 
 -- 1. Authoritative configuration, with unknown execution identity explicit.
--- rev0: PA=3, PB=2, TW=1; mapping provisional; seed/repetition NULL.
+-- All 18 configurations; mapping provisional; seed/repetition NULL.
 SELECT r.source_collection, r.source_folder, r.mapping_status,
        r.seed, r.repetition_identifier, e.experiment_code,
        p.product_code, p.product_name, ep.input_quantity, ep.quantity_unit
@@ -14,8 +17,7 @@ JOIN cse412.product_type p USING (product_type_id)
 ORDER BY r.source_collection, r.source_folder, p.product_code;
 
 -- 2. Loaded coverage versus the entire original files.
--- rev0: tr.csv 241/241 complete; a1/ab1/trd1 each 19/241 partial.
--- Unregistered files may simply be omitted from this sample, not absent in source.
+-- All 451 supplied CSVs are complete. Missing expected files are listed as issues.
 SELECT r.source_folder, c.component_code, v.relative_path, v.load_state,
        v.loaded_records, v.source_record_count, v.loaded_full_width,
        v.loaded_untimed, v.loaded_timestamp_only, v.loaded_observations,
@@ -26,7 +28,7 @@ JOIN cse412.component c USING (component_id)
 ORDER BY r.source_folder, c.component_code;
 
 -- 3. Relational component capabilities, without inventing product routes.
--- rev0: Machine A, Stage 1, supports Diffusion Steps 1 and 5.
+-- Example: Machine A, Stage 1, supports Diffusion Steps 1 and 5.
 SELECT c.component_code, ct.type_name, s.stage_number, ps.segment_name,
        st.step_number, cs.role_description, cs.evidence_ref
 FROM cse412.component_step cs
@@ -47,8 +49,7 @@ ORDER BY source_folder, source_row_number, column_number;
 
 -- 5. Factory reported output and state rate side by side at the output record.
 -- No shared denominator/unit or authoritative rate is assumed.
--- rev0 tr.csv data row 238: Thruput 0.002411156968206236;
--- compute_Thru 0.00026316943725601997, clock about 22799.
+-- These are source-reported fields, not independently calculated throughput.
 SELECT rate.source_folder, rate.source_row_number, rate.outer_time, rate."tL",
        rate.raw_value AS "Thruput_raw", rate.numeric_value AS "Thruput",
        state.raw_value AS "compute_Thru_raw", state.numeric_value AS "compute_Thru",
@@ -65,7 +66,7 @@ ORDER BY rate.source_folder, rate.source_row_number;
 
 -- 6. Lexical product identifiers in complete factory files only.
 -- This counts documented identifier strings, not rows or inferred lots.
--- rev0: arrivals and completions each PA=3, PB=2, TW=1; no repeated tokens.
+-- Compare each product stream with its own run configuration.
 WITH tokens AS (
     SELECT p.run_id, p.experiment_id, p.variable_name AS stream,
            m.token[1] AS identifier,
@@ -109,7 +110,7 @@ WHERE c.component_code = 'tr' AND v.variable_name IN ('pa', 'pb', 'tw')
 ORDER BY run.source_folder, v.variable_name;
 
 -- 8. Retained structural anomalies are warnings, not discarded records.
--- rev0: one untimed initial and one timestamp-only final per file (8 issues).
+-- Each CSV has an untimed initial record and a timestamp-only final record.
 SELECT r.source_folder, f.relative_path, i.source_row_number,
        i.issue_code, i.severity, i.disposition, i.detail
 FROM cse412.import_issue i
@@ -117,7 +118,7 @@ JOIN cse412.simulation_run r USING (run_id)
 LEFT JOIN cse412.source_file f USING (source_file_id)
 ORDER BY r.source_folder, f.relative_path, i.source_row_number;
 
--- 9. Live counts: rev0 expectations; these grow legitimately after full import.
+-- 9. Live counts: 321,077 source records and 4,164,755 observations in the supplied dataset.
 SELECT (SELECT count(*) FROM cse412.source_record) AS source_records,
        (SELECT count(*) FROM cse412.observation) AS observations,
        (SELECT count(*) FROM cse412.source_column) AS column_mappings,

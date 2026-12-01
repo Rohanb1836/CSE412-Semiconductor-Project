@@ -1,42 +1,35 @@
 -- CSE 412 Phase 2, Jackson: application queries (schema baseline rev0).
--- Run after schema.sql, data_part1.sql and data_part2.sql (or sample_data.sql).
+-- Run against the full saved database using a writable owner connection.
 -- Five demonstrations: INSERT, UPDATE, DELETE and two SELECTs. Each change is
 -- followed by a SELECT that shows its effect.
 -- The whole file runs in one transaction that ends in ROLLBACK, so the demo can
--- be repeated and the shared sample stays unchanged. Change the last line to
--- COMMIT to keep the changes.
+-- be repeated without retaining any data changes. Keep the final ROLLBACK.
 \set ON_ERROR_STOP on
 \pset pager off
 BEGIN;
 
 -- ---------------------------------------------------------------------------
--- Q1. INSERT: register a new experiment configuration and its simulation run.
--- The factory documentation (Table 4) lists configuration PA=0, PB=6, TW=0,
--- exported in supplied folder 0-6-0-235. One statement inserts the experiment,
--- its three configured quantities (zeros are legitimate) and the run, using the
--- generated experiment_id instead of a hard-coded key.
+-- Q1. INSERT: restore an existing, real product configuration row.
+-- All supplied configurations are already loaded. Temporarily remove PA's
+-- cfg-0-6-0 metadata and immediately reinsert exactly the returned values.
+-- This demonstrates INSERT without inventing another experiment or any data.
+-- The final ROLLBACK also undoes the UPDATE and DELETE examples below.
 -- ---------------------------------------------------------------------------
-WITH new_experiment AS (
-    INSERT INTO cse412.experiment (experiment_code, description)
-    VALUES ('cfg-0-6-0',
-        'Assigned configuration code for documented input tuple Pa=0, Pb=6, Tw=0; not a simulator identifier.')
-    RETURNING experiment_id
-), new_quantities AS (
-    INSERT INTO cse412.experiment_product (experiment_id, product_type_id,
-        input_quantity, quantity_unit, evidence_ref)
-    SELECT e.experiment_id, p.product_type_id, q.input_quantity, 'wafer',
-           'Semiconductor Fabrication Factory.docx: Experiment Configurations/Table 4'
-    FROM new_experiment e
-    CROSS JOIN (VALUES ('PA', 0), ('PB', 6), ('TW', 0)) AS q(product_code, input_quantity)
-    JOIN cse412.product_type p USING (product_code)
+WITH original AS (
+    DELETE FROM cse412.experiment_product ep
+    USING cse412.experiment e, cse412.product_type p
+    WHERE ep.experiment_id = e.experiment_id
+      AND ep.product_type_id = p.product_type_id
+      AND e.experiment_code = 'cfg-0-6-0' AND p.product_code = 'PA'
+    RETURNING ep.*
 )
-INSERT INTO cse412.simulation_run (experiment_id, source_collection, source_folder,
-                                   mapping_status, encoded_count_token, description)
-SELECT experiment_id, 'supplied-two-stage-dataset', '0-6-0-235', 'provisional', '235',
-       'Registered before import; files not yet loaded.'
-FROM new_experiment;
+INSERT INTO cse412.experiment_product
+    (experiment_id, product_type_id, input_quantity, quantity_unit, evidence_ref)
+SELECT experiment_id, product_type_id, input_quantity, quantity_unit, evidence_ref
+FROM original
+RETURNING experiment_id, product_type_id, input_quantity;
 
--- Effect: both configurations and their runs, quantities pivoted by product.
+-- Effect: existing configurations and runs, quantities pivoted by product.
 SELECT e.experiment_code, r.source_folder, r.mapping_status,
        max(ep.input_quantity) FILTER (WHERE p.product_code = 'PA') AS pa,
        max(ep.input_quantity) FILTER (WHERE p.product_code = 'PB') AS pb,
@@ -69,11 +62,12 @@ ORDER BY issue_code, severity;
 
 -- ---------------------------------------------------------------------------
 -- Q3. DELETE: remove run registrations that never received any data.
--- A run can be registered ahead of import (Q1). If the folder is withdrawn
--- before loading, the empty placeholder is removed. The NOT EXISTS guards mean a
+-- If a run is registered ahead of import and the folder is withdrawn
+-- before loading, its empty registration can be removed. The guards mean a
 -- run with any loaded file or recorded issue can never be deleted here; the
 -- foreign keys would reject that anyway, since no cascading deletes exist.
 -- The experiment definition is kept, because configurations are reusable.
+-- With the supplied full dataset this correctly deletes zero runs.
 -- ---------------------------------------------------------------------------
 DELETE FROM cse412.simulation_run r
 WHERE NOT EXISTS (SELECT 1 FROM cse412.source_file f WHERE f.run_id = r.run_id)
@@ -133,7 +127,7 @@ ORDER BY r.source_folder, p.product_code;
 -- (q_step1, q_step5). The step number in each variable name is joined to the
 -- processing_step and process_segment tables, so each queue is reported with
 -- its documented step and segment. These are recorded values over the loaded
--- records only (a prefix and tail of ab1.csv in the sample), not a
+-- records only (all supplied coordinator files are loaded), not a
 -- time-weighted average, so they indicate candidate congestion points rather
 -- than a proven bottleneck.
 -- ---------------------------------------------------------------------------
