@@ -12,7 +12,7 @@
   <main>
     <header>
       <h1>Chip Manufacturing Simulation Assistant</h1>
-      <p>Ask questions about the simulation data and view the recorded results.</p>
+      <p>Ask about the simulation data, or ask a general question about semiconductor manufacturing.</p>
     </header>
 
     <section aria-labelledby="question-heading">
@@ -23,11 +23,11 @@
           <option value="">All experiments</option>
         </select>
         <p id="experiment-status" class="help" role="status" aria-live="polite">Loading experiments…</p>
-        <p id="experiment-help" class="help">Questions and examples use this selection. Component capabilities are shared across experiments.</p>
+        <p id="experiment-help" class="help">Database queries use this selection. Choose All experiments for comparisons. Component definitions are shared across experiments.</p>
         <label for="question">Your question</label>
         <textarea id="question" name="question" rows="3" maxlength="2000" required
           aria-describedby="question-help"></textarea>
-        <p id="question-help" class="help">Ask about experiment configurations, file coverage, components, recorded queues, completion counts, or data issues.</p>
+        <p id="question-help" class="help">Ask in your own words. The assistant can explain concepts or query the database when it needs recorded results.</p>
         <button id="ask-button" type="submit">Ask</button>
       </form>
     </section>
@@ -37,18 +37,20 @@
       <p class="help">Select an example to ask it using the experiment selected above.</p>
       <div class="examples">
         <button type="button" data-question="Show experiment configurations">Experiment configurations</button>
+        <button type="button" data-question="What are the most common experiment configurations?">Configuration frequency</button>
         <button type="button" data-question="Show source file coverage">File coverage</button>
         <button type="button" data-question="List component capabilities">Component capabilities</button>
         <button type="button" data-question="Show recorded queue values">Recorded queues</button>
-        <button type="button" data-question="Show completion counts">Completion counts</button>
+        <button type="button" data-question="Show factory arrival and completion counts by experiment and product">Completion counts</button>
         <button type="button" data-question="List data issues">Data issues</button>
       </div>
     </section>
 
     <section id="answer-section" aria-labelledby="answer-heading" aria-busy="false">
       <h2 id="answer-heading">Answer</h2>
-      <p id="answer-status" role="status" aria-live="polite">Ask a question to see an explanation of the results.</p>
-      <p id="answer-text" hidden></p>
+      <p id="answer-status" role="status" aria-live="polite">Ask a question to see an answer.</p>
+      <p id="error" class="error" role="alert" hidden></p>
+      <p id="answer-text" aria-live="polite" hidden></p>
       <div id="inference" hidden>
         <h3>Possible interpretation</h3>
         <p id="inference-text"></p>
@@ -56,18 +58,10 @@
       <p id="answer-source" class="help" hidden></p>
     </section>
 
-    <section id="results" aria-labelledby="results-heading" aria-busy="false">
+    <section id="results" aria-labelledby="results-heading" aria-busy="false" hidden>
       <h2 id="results-heading">Results</h2>
-      <p id="status" role="status" aria-live="polite">Ask a question to see results from the database.</p>
-      <p id="error" class="error" role="alert" hidden></p>
-      <div id="summary" hidden>
-        <h3 id="result-title"></h3>
-        <p id="description"></p>
-        <p id="result-message"></p>
-        <p id="experiment" class="scope" hidden></p>
-      </div>
-      <p id="result-limit" class="notice" hidden></p>
-      <p id="empty-result" hidden>No matching records were found. Try a different question or experiment identifier.</p>
+      <p id="experiment" class="scope" hidden></p>
+      <p id="empty-result" hidden>No rows returned.</p>
       <div id="table-container" class="table-container" role="region" aria-label="Results table" tabindex="0" hidden>
         <table id="results-table">
           <caption id="table-caption"></caption>

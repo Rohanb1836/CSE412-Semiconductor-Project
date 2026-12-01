@@ -12,27 +12,15 @@ const answerText = document.getElementById("answer-text");
 const inference = document.getElementById("inference");
 const answerSource = document.getElementById("answer-source");
 const results = document.getElementById("results");
-const status = document.getElementById("status");
 const error = document.getElementById("error");
-const summary = document.getElementById("summary");
-const description = document.getElementById("description");
-const message = document.getElementById("result-message");
 const experiment = document.getElementById("experiment");
-const resultLimit = document.getElementById("result-limit");
 const emptyResult = document.getElementById("empty-result");
 const tableContainer = document.getElementById("table-container");
 const tableHead = document.getElementById("table-head");
 const tableBody = document.getElementById("table-body");
 const limitations = document.getElementById("limitations");
-const titles = {
-  experiments: "Experiment configurations",
-  coverage: "Source file coverage",
-  components: "Component capabilities",
-  queue: "Recorded queue values",
-  completion: "Arrival and completion counts",
-  issues: "Source data issues"
-};
 const columnLabels = {
+  recorded_runs: "Recorded run folders",
   experiment_code: "Experiment", source_folder: "Run folder", mapping_status: "Configuration mapping",
   product_code: "Product code", product_name: "Product", input_quantity: "Configured wafers",
   quantity_unit: "Quantity unit", component_code: "Component", relative_path: "Source file",
@@ -60,7 +48,8 @@ function setBusy(value) {
 }
 
 function clearResults() {
-  [error, summary, resultLimit, emptyResult, tableContainer, limitations,
+  results.hidden = true;
+  [error, emptyResult, tableContainer, limitations,
     answerText, inference, answerSource].forEach(element => { element.hidden = true; });
   tableHead.replaceChildren();
   tableBody.replaceChildren();
@@ -75,7 +64,7 @@ function cellText(value, key) {
   return String(value);
 }
 
-function renderTable(rows, title) {
+function renderTable(rows, truncated) {
   const columns = [...new Set(rows.flatMap(row => Object.keys(row)))];
   const heading = document.createElement("tr");
   for (const key of columns) {
@@ -94,7 +83,9 @@ function renderTable(rows, title) {
     }
     tableBody.append(tr);
   }
-  document.getElementById("table-caption").textContent = `${title}: ${rows.length} result${rows.length === 1 ? "" : "s"}`;
+  const caption = document.getElementById("table-caption");
+  caption.textContent = truncated ? `First ${rows.length} rows; more are available.` : `${rows.length} row${rows.length === 1 ? "" : "s"}`;
+  caption.classList.toggle("notice", truncated);
   tableContainer.hidden = false;
 }
 
@@ -107,16 +98,22 @@ function renderAnswer(data) {
       document.getElementById("inference-text").textContent = data.inference;
       inference.hidden = false;
     }
-    answerSource.textContent = data.answer_rows < data.rows.length
-      ? `Gemini explanation based on the first ${data.answer_rows} of ${data.rows.length} returned rows. Check the table and limitations below.`
-      : `Gemini explanation based on ${data.answer_rows} returned rows. Check the table and limitations below.`;
+    const provider = data.routing === "openai" ? "OpenAI" : "Gemini";
+    answerSource.textContent = data.answer_kind === "general"
+      ? "General explanation; no database query was run."
+      : data.answer_kind === "clarification"
+        ? "More information is needed before querying the database."
+        : data.answer_rows < data.rows.length
+          ? `${provider} used the first ${data.answer_rows} of the ${data.rows.length} table rows for this explanation.`
+          : `${provider} explanation of the database results.`;
+    if (!data.operation && data.limitations) answerSource.textContent += " " + data.limitations;
     answerSource.hidden = false;
   } else if (!data.operation || data.rows.length === 0) {
     answerStatus.textContent = data.message || "No matching records were found.";
   } else {
     answerStatus.textContent = data.answer_status === "not_configured"
-      ? "Gemini answers are not enabled. Database results are shown below."
-      : "A Gemini answer is unavailable right now. Database results are shown below.";
+      ? "The AI assistant is not configured. Database results are shown below."
+      : "An AI answer is unavailable right now. Database results are shown below.";
   }
 }
 
@@ -125,31 +122,22 @@ function renderResult(data) {
     throw new Error("The server returned an unexpected result. Please try again.");
   }
   renderAnswer(data);
-  const title = titles[data.operation] || "Question not supported";
-  document.getElementById("result-title").textContent = title;
-  description.textContent = data.description || "";
-  description.hidden = !data.description;
-  message.textContent = data.message || "";
-  experiment.textContent = data.operation === "components"
-    ? "Scope: shared component capabilities across experiments"
-    : data.experiment_filter ? `Experiment: ${data.experiment_filter}` : "Scope: all experiments";
-  experiment.hidden = !data.operation;
-  if (data.rows.length === 200) {
-    resultLimit.textContent = "This response reached the 200-row limit. Additional rows may exist."
-      + (data.experiment_filter ? "" : " Select one experiment to narrow the results.");
-    resultLimit.hidden = false;
+  if (!data.operation) {
+    results.hidden = true;
+    return;
   }
-  summary.hidden = false;
+  results.hidden = false;
+  experiment.textContent = data.scope_description || (data.operation === "components"
+    ? "Scope: shared component capabilities across experiments"
+    : data.experiment_filter ? `Experiment: ${data.experiment_filter}` : "Scope: all experiments");
+  experiment.hidden = !data.operation;
+  const truncated = data.truncated === true || (data.truncated === undefined && data.rows.length === 200);
   document.getElementById("limitations-text").textContent = data.limitations || "";
   limitations.hidden = !data.limitations;
-  if (!data.operation) {
-    status.textContent = "This question cannot be answered with the available queries.";
-  } else if (data.rows.length === 0) {
-    status.textContent = "No results.";
+  if (data.rows.length === 0) {
     emptyResult.hidden = false;
   } else {
-    status.textContent = `${data.rows.length} result${data.rows.length === 1 ? "" : "s"} returned.`;
-    renderTable(data.rows, title);
+    renderTable(data.rows, truncated);
   }
 }
 
@@ -165,10 +153,9 @@ async function ask(event) {
   question.setCustomValidity("");
   clearResults();
   setBusy(true);
-  status.textContent = "Loading results…";
-  answerStatus.textContent = "Checking the database and preparing an answer…";
+  answerStatus.textContent = "Preparing an answer…";
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 65000);
+  const timeout = window.setTimeout(() => controller.abort(), 95000);
   try {
     const response = await fetch("/ask", {
       method: "POST",
@@ -188,8 +175,7 @@ async function ask(event) {
     renderResult(await response.json());
   } catch (failure) {
     clearResults();
-    answerStatus.textContent = "The answer could not be loaded. See the error below and try again.";
-    status.textContent = "The question could not be completed.";
+    answerStatus.textContent = "";
     error.textContent = failure.name === "AbortError"
       ? "The request took too long. Please try again."
       : failure instanceof TypeError
