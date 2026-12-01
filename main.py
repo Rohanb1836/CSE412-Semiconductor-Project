@@ -11,6 +11,8 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 
@@ -22,6 +24,13 @@ app = FastAPI(title="Chip Manufacturing Simulation Assistant API", version="1.0.
 origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:5173").split(",") if x.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=False,
                    allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+@app.get("/", response_class=FileResponse, include_in_schema=False)
+def interface():
+    return FileResponse(STATIC_DIR / "index.html")
 
 class Question(BaseModel):
     question: str = Field(min_length=1, max_length=2000)

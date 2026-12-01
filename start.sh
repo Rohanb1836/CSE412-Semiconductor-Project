@@ -150,7 +150,7 @@ try:
         connection.execute('SELECT experiment_code FROM cse412.experiment LIMIT 1').fetchall()
 except psycopg.Error:
     fail('Could not query PostgreSQL. Check DATABASE_URL and the server; no substitute data is returned.')
-print(f'PostgreSQL connected. Open http://localhost:{backend_port}/docs', flush=True)
+print(f'PostgreSQL connected. Open http://localhost:{backend_port}/', flush=True)
 print('Ctrl+C stops the backend. The local database stays running for reuse.', flush=True)
 os.execv(sys.executable, [sys.executable, '-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', str(backend_port)])
 PY

@@ -23,6 +23,16 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"status": "ok", "database_checked": False})
 
+    def test_browser_interface_and_assets_are_served(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/html", response.headers["content-type"])
+        self.assertIn('id="question-form"', response.text)
+        for asset in ["/static/app.js", "/static/styles.css"]:
+            with self.subTest(asset=asset):
+                self.assertEqual(self.client.get(asset).status_code, 200)
+        self.assertEqual(self.client.get("/.env").status_code, 404)
+
     def test_operations_and_unknown_operation(self):
         response = self.client.get("/operations")
         self.assertEqual(response.status_code, 200)

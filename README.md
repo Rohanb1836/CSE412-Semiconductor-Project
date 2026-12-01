@@ -1,6 +1,6 @@
 # CSE 412 backend and simulation assistant
 
-This is Justin's backend work for the Chip Manufacturing Simulation Assistant. It uses the Phase 2 `cse412` PostgreSQL schema and sample data. It is a FastAPI server for Vlad's interface, not a finished frontend.
+This application builds on Justin's backend for the Chip Manufacturing Simulation Assistant. It uses the Phase 2 `cse412` PostgreSQL schema and sample data. A basic HTML, CSS and JavaScript interface is served by the same FastAPI application.
 
 ## What it does
 
@@ -13,7 +13,9 @@ Unsupported requests return a message instead of invented results. Experiment co
 
 ## 1. Database and a read-only role
 
-For local WSL development, run `./start.sh` from the repository root. It creates the parent `.venv`, installs requirements when they change, starts a private PostgreSQL instance, loads `final_database_dump.sql` only when creating the database, and starts this backend. It fills in a blank `DATABASE_URL` automatically and preserves existing keys. Open http://localhost:8000/docs.
+For local WSL development, run `./start.sh` from the repository root. It creates the parent `.venv`, installs requirements when they change, starts a private PostgreSQL instance, loads `final_database_dump.sql` only when creating the database, and starts the application. It fills in a blank `DATABASE_URL` automatically and preserves existing keys. Open http://localhost:8000/ for the interface. The API documentation remains at http://localhost:8000/docs.
+
+Enter a question and select Ask, or select one of the six example questions. Results show the returned database rows, description, message and limitations. The page handles loading, no matching records, unsupported questions, and connection errors. It uses the existing `/ask` endpoint and needs no Node installation or frontend build step. The three frontend files are in `static/`.
 
 Local database storage and logs are in `../.postgres/`. Ctrl+C stops the backend; PostgreSQL stays running and is reused on the next start. Restarting does not reload existing data. A configured URL pointing elsewhere is used without starting or importing into that database. PostgreSQL server tools and Python 3.11+ with venv support must already be installed (`sudo apt install postgresql python3-venv` on Ubuntu if needed). The script does not run sudo. Only one startup per project runs at a time. The private local instance uses a Unix socket accessible only to your Linux user; it does not listen on TCP.
 
