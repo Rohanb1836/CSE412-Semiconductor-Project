@@ -10,7 +10,7 @@ QUERIES = {
           JOIN cse412.experiment e USING (experiment_id)
           JOIN cse412.experiment_product ep USING (experiment_id)
           JOIN cse412.product_type p USING (product_type_id)
-          WHERE (%(experiment)s IS NULL OR lower(e.experiment_code) = lower(%(experiment)s))
+          WHERE (%(experiment)s::text IS NULL OR lower(e.experiment_code) = lower(%(experiment)s::text))
           ORDER BY e.experiment_code, r.source_folder, p.product_code LIMIT 200""",
     },
     "coverage": {
@@ -23,7 +23,7 @@ QUERIES = {
           JOIN cse412.simulation_run r USING (run_id)
           JOIN cse412.experiment e USING (experiment_id)
           JOIN cse412.component c USING (component_id)
-          WHERE (%(experiment)s IS NULL OR lower(e.experiment_code) = lower(%(experiment)s))
+          WHERE (%(experiment)s::text IS NULL OR lower(e.experiment_code) = lower(%(experiment)s::text))
           ORDER BY r.source_folder, c.component_code LIMIT 200""",
     },
     "components": {
@@ -53,7 +53,7 @@ QUERIES = {
             ON st.step_number = substring(o.variable_name FROM '^q_step([0-9]+)$')::smallint
           JOIN cse412.process_segment ps ON ps.segment_id = st.segment_id
           WHERE ct.type_name = 'Coordinator' AND o.variable_name ~ '^q_step[0-9]+$'
-            AND (%(experiment)s IS NULL OR lower(o.experiment_code) = lower(%(experiment)s))
+            AND (%(experiment)s::text IS NULL OR lower(o.experiment_code) = lower(%(experiment)s::text))
           GROUP BY o.experiment_code, o.source_folder, o.component_code,
                    ps.segment_name, st.step_number, st.step_name
           ORDER BY o.source_folder, max_queue DESC, st.step_number LIMIT 200""",
@@ -78,7 +78,7 @@ QUERIES = {
           JOIN cse412.product_type p ON p.product_code = t.product_code
           JOIN cse412.experiment_product ep ON ep.experiment_id = t.experiment_id
                                               AND ep.product_type_id = p.product_type_id
-          WHERE (%(experiment)s IS NULL OR lower(e.experiment_code) = lower(%(experiment)s))
+          WHERE (%(experiment)s::text IS NULL OR lower(e.experiment_code) = lower(%(experiment)s::text))
           GROUP BY e.experiment_code, r.source_folder, t.stream, t.product_code, ep.input_quantity
           ORDER BY r.source_folder, t.stream, t.product_code LIMIT 200""",
     },
@@ -91,7 +91,7 @@ QUERIES = {
           JOIN cse412.simulation_run r USING (run_id)
           JOIN cse412.experiment e USING (experiment_id)
           LEFT JOIN cse412.source_file f USING (source_file_id)
-          WHERE (%(experiment)s IS NULL OR lower(e.experiment_code) = lower(%(experiment)s))
+          WHERE (%(experiment)s::text IS NULL OR lower(e.experiment_code) = lower(%(experiment)s::text))
           ORDER BY r.source_folder, f.relative_path, i.source_row_number LIMIT 200""",
     },
 }

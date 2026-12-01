@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from contextlib import contextmanager
 from decimal import Decimal
-from functools import lru_cache
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 
 from queries import QUERIES
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 log = logging.getLogger(__name__)
 app = FastAPI(title="Chip Manufacturing Simulation Assistant API", version="1.0.0")
 origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:5173").split(",") if x.strip()]
@@ -85,13 +85,51 @@ def select_query(question: str):
         return None, "unsupported"
     if re.search(r'\bE\d+\b', question, re.IGNORECASE):
         return None, "unsupported"
+    tools = "\n".join(f"{key}: {v['description']}" for key, v in QUERIES.items())
+    instruction = (
+        "Choose the one database operation that completely answers the user's question. "
+        "Return ONLY a JSON object with key operation, whose value must be one of the "
+        "listed names or null if none fully answers it. Do not infer other operations.\n" + tools
+    )
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if gemini_key and gemini_key != "PASTE_YOUR_GEMINI_API_KEY_HERE":
+        try:
+            from google import genai
+            from google.genai import types
+
+            with genai.Client(
+                api_key=gemini_key, vertexai=False,
+                http_options=types.HttpOptions(
+                    timeout=20000, retry_options=types.HttpRetryOptions(attempts=1),
+                ),
+            ) as client:
+                response = client.models.generate_content(
+                    model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
+                    contents=question,
+                    config=types.GenerateContentConfig(
+                        system_instruction=instruction, temperature=0,
+                        max_output_tokens=512, response_mime_type="application/json",
+                        response_schema={
+                            "type": "OBJECT",
+                            "properties": {"operation": {
+                                "type": "STRING", "enum": list(QUERIES), "nullable": True,
+                            }},
+                            "required": ["operation"],
+                        },
+                    ),
+                )
+                operation = json.loads(response.text)["operation"]
+            return (operation if isinstance(operation, str) and operation in QUERIES else None), "gemini"
+        except Exception:
+            log.warning("Gemini routing failed; using local routing")
+            return choose_locally(question), "local_fallback"
+
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         return choose_locally(question), "local"
-    tools = "\n".join(f"{key}: {v['description']}" for key, v in QUERIES.items())
     payload = {"model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"), "temperature": 0,
         "messages": [
-            {"role": "system", "content": "Choose the one database operation that completely answers the user's question. Return ONLY a JSON object with key operation, whose value must be one of the listed names or null if none fully answers it. Do not infer other operations.\n" + tools},
+            {"role": "system", "content": instruction},
             {"role": "user", "content": question},
         ], "response_format": {"type": "json_object"}}
     req = urllib.request.Request("https://api.openai.com/v1/chat/completions", data=json.dumps(payload).encode(),
@@ -114,9 +152,9 @@ def package_result(name, experiment=None):
         raise HTTPException(404, "Unknown operation")
     try:
         data = run_query(name, experiment)
-    except Exception:
-        log.exception("Database query failed")
-        raise HTTPException(503, "Database unavailable or query failed. Check server logs and connection settings.")
+    except Exception as exc:
+        log.error("Database query failed (%s)", type(exc).__name__)
+        raise HTTPException(503, "Database unavailable or query failed. Check DATABASE_URL and the PostgreSQL server.") from None
     return {"operation": name, "description": QUERIES[name]["description"],
             "experiment_filter": experiment, "rows": data, "row_count": len(data),
             "limitations": QUERIES[name]["limitations"] + " Results show only data loaded in this database.",

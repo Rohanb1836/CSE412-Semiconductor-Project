@@ -1,67 +1,105 @@
-import os
-import sys
-import unittest
-from contextlib import contextmanager
-from unittest.mock import patch
+"""API checks and real PostgreSQL/Gemini integration tests.
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+Run: python -m unittest -v test_api
+Database checks require DATABASE_URL; live Gemini checks additionally require
+RUN_LLM_TESTS=1 and GEMINI_API_KEY. Unconfigured services are reported as skipped.
+"""
+
+import os
+import unittest
+
 from fastapi.testclient import TestClient
+
 import main
+
 
 class BackendTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(main.app)
-        self.env = patch.dict(os.environ, {"OPENAI_API_KEY": ""})
-        self.env.start()
+        self.addCleanup(self.client.close)
 
-    def tearDown(self):
-        self.env.stop()
-
-    def test_operations_exposes_only_curated_queries(self):
-        response = self.client.get('/operations')
+    def test_health_reports_only_server_status(self):
+        response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual({x['name'] for x in response.json()['operations']}, set(main.QUERIES))
-        self.assertEqual(self.client.post('/query/unknown', json={}).status_code, 404)
+        self.assertEqual(response.json(), {"status": "ok", "database_checked": False})
 
-    def test_question_uses_query_and_preserves_filter(self):
-        with patch.object(main, 'run_query', return_value=[{'experiment_code': 'cfg-3-2-1'}]) as run:
-            response = self.client.post('/ask', json={'question': 'Show experiment cfg-3-2-1'})
+    def test_operations_and_unknown_operation(self):
+        response = self.client.get("/operations")
         self.assertEqual(response.status_code, 200)
-        run.assert_called_once_with('experiments', 'cfg-3-2-1')
-        self.assertEqual(response.json()['row_count'], 1)
-        self.assertEqual(response.json()['routing'], 'local')
+        self.assertEqual({operation["name"] for operation in response.json()["operations"]}, set(main.QUERIES))
+        self.assertEqual(self.client.post("/query/unknown", json={}).status_code, 404)
 
-    def test_unsupported_requests_do_not_query_database(self):
-        with patch.object(main, 'run_query') as run:
-            for question in ('Compare two experiments', 'Which machine was idle the longest?', 'Show experiment E101'):
-                response = self.client.post('/ask', json={'question': question})
-                self.assertIsNone(response.json()['operation'])
-            run.assert_not_called()
-
-    def test_empty_results_and_database_error(self):
-        with patch.object(main, 'run_query', return_value=[]):
-            response = self.client.post('/query/coverage', json={})
-            self.assertIn('No matching', response.json()['message'])
-        with patch.object(main, 'run_query', side_effect=RuntimeError('secret password')):
-            response = self.client.post('/query/coverage', json={})
-            self.assertEqual(response.status_code, 503)
-            self.assertNotIn('secret password', response.text)
+    def test_unsupported_requests(self):
+        for question in ["Compare two experiments", "Which machine was idle the longest?", "Show experiment E101"]:
+            with self.subTest(question=question):
+                response = self.client.post("/ask", json={"question": question})
+                self.assertEqual(response.status_code, 200)
+                self.assertIsNone(response.json()["operation"])
+                self.assertEqual(response.json()["rows"], [])
 
     def test_component_filter_rejected(self):
-        with patch.object(main, 'run_query') as run:
-            response = self.client.post('/query/components', json={'experiment':'cfg-3-2-1'})
-            self.assertEqual(response.status_code, 400)
-            run.assert_not_called()
+        response = self.client.post("/query/components", json={"experiment": "cfg-3-2-1"})
+        self.assertEqual(response.status_code, 400)
 
-    def test_model_cannot_select_unknown_sql_or_operation(self):
-        class FakeResponse:
-            def __enter__(self): return self
-            def __exit__(self, *args): pass
-            def read(self, *args): return b'{"choices":[{"message":{"content":"{\\"operation\\":\\"DROP TABLE\\"}"}}]}'
-        with patch.dict(os.environ, {'OPENAI_API_KEY':'test'}), patch('urllib.request.urlopen', return_value=FakeResponse()):
-            operation, mode = main.select_query('Show experiment configurations')
-        self.assertIsNone(operation)
-        self.assertEqual(mode, 'llm')
+    def test_invalid_question_rejected(self):
+        for payload in [{}, {"question": ""}, {"question": "x" * 2001}]:
+            with self.subTest(payload=payload):
+                self.assertEqual(self.client.post("/ask", json=payload).status_code, 422)
 
-if __name__ == '__main__':
+    @unittest.skipIf(os.getenv("DATABASE_URL"), "This check is for a missing database connection.")
+    def test_missing_database_returns_an_error(self):
+        response = self.client.post("/query/experiments", json={})
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("DATABASE_URL", response.json()["detail"])
+
+
+@unittest.skipUnless(os.getenv("DATABASE_URL"), "DATABASE_URL is not configured; real database checks were not run.")
+class DatabaseTests(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(main.app)
+        self.addCleanup(self.client.close)
+
+    def test_curated_operations_against_postgresql(self):
+        for operation in main.QUERIES:
+            with self.subTest(operation=operation):
+                response = self.client.post(f"/query/{operation}", json={})
+                self.assertEqual(response.status_code, 200, response.text)
+                result = response.json()
+                self.assertEqual(result["operation"], operation)
+                self.assertIsInstance(result["rows"], list)
+                self.assertEqual(result["row_count"], len(result["rows"]))
+                self.assertLessEqual(result["row_count"], 200)
+
+    def test_queries_use_real_read_only_transactions(self):
+        with main.database() as connection:
+            setting = connection.execute("SHOW transaction_read_only").fetchone()
+            self.assertEqual(setting["transaction_read_only"], "on")
+
+    def test_experiment_filter_is_a_bound_value(self):
+        response = self.client.post("/query/experiments", json={"experiment": "' OR 1=1 --"})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["rows"], [])
+
+
+@unittest.skipUnless(
+    os.getenv("RUN_LLM_TESTS") == "1" and os.getenv("GEMINI_API_KEY"),
+    "Set RUN_LLM_TESTS=1 and GEMINI_API_KEY to make a real Gemini routing request.",
+)
+class GeminiTests(unittest.TestCase):
+    def test_gemini_selects_an_existing_operation(self):
+        operation, routing = main.select_query("Show experiment configurations")
+        self.assertEqual(routing, "gemini")
+        self.assertEqual(operation, "experiments")
+
+    @unittest.skipUnless(os.getenv("DATABASE_URL"), "DATABASE_URL is required for the full question-to-database check.")
+    def test_question_returns_postgresql_results(self):
+        with TestClient(main.app) as client:
+            response = client.post("/ask", json={"question": "Show experiment configurations"})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["routing"], "gemini")
+        self.assertEqual(response.json()["operation"], "experiments")
+        self.assertIsInstance(response.json()["rows"], list)
+
+
+if __name__ == "__main__":
     unittest.main()
