@@ -4,9 +4,12 @@ CSE 412 student project using FastAPI, PostgreSQL, and basic HTML/CSS/JavaScript
 
 ## Run
 
-Requires Python 3.11+ with venv support and PostgreSQL server tools. On Ubuntu, install prerequisites with `sudo apt install postgresql python3-venv`.
+Requires Python 3.11+ with venv support and PostgreSQL 16+ server tools.
 
-From the repository root in WSL/Linux:
+- Ubuntu/WSL: `sudo apt install postgresql python3-venv`.
+- macOS with Homebrew: `brew install python@3.12 postgresql@16`. Postgres.app is also detected.
+
+From the repository root in WSL/Linux or macOS:
 
 ```bash
 ./start.sh
@@ -15,6 +18,10 @@ From the repository root in WSL/Linux:
 Open http://localhost:8000/ (API docs: http://localhost:8000/docs). Choose an experiment, ask a question, or click an example. Ctrl+C stops the app; the local database stays running.
 
 Startup creates `../.venv`, `../.env`, and `../.postgres`. It loads `final_database_dump.sql.gz` for a new database and preserves existing databases. No frontend build is needed.
+
+The script finds Homebrew tools on Apple Silicon/Intel Macs, Postgres.app, and Linux PostgreSQL installations. For a custom PostgreSQL location use `CSE412_PG_BIN=/path/to/bin ./start.sh`. An existing local database requires its matching PostgreSQL major version; the script never upgrades or resets it.
+
+Mac teammate check: start the app, confirm dashboard totals of 18 experiments / 28 components / 18 runs, then stop with Ctrl+C and run `./start.sh` again to confirm the saved database is reused. Use each machine's own local environment and database files.
 
 ## Settings
 

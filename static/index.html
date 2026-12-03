@@ -10,18 +10,18 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#assistant">ChipSim</a>
+    <a class="brand" href="#assistant"><img src="/static/images/chipsim-logo.png" alt="ChipSim" width="2172" height="724"></a>
     <span>Project Dashboard</span>
     <span class="course">CSE 412</span>
   </header>
   <div class="dashboard">
     <aside class="sidebar" aria-label="Dashboard navigation">
       <nav>
-        <a href="#assistant" class="current">Assistant</a>
-        <button type="button" data-question="Show experiment configurations">Experiments</button>
-        <button type="button" data-question="List component capabilities">Components</button>
-        <a href="#examples">Example queries</a>
-        <a href="/docs">API help</a>
+        <a href="#assistant" class="current"><img class="icon" src="/static/images/assistant.png" alt="">Assistant</a>
+        <button type="button" data-question="Show experiment configurations"><img class="icon" src="/static/images/experiments.png" alt="">Experiments</button>
+        <button type="button" data-question="List component capabilities"><img class="icon" src="/static/images/components.png" alt="">Components</button>
+        <a href="#examples"><img class="icon" src="/static/images/queries.png" alt="">Queries</a>
+        <a href="/docs"><img class="icon" src="/static/images/help.png" alt="">API help</a>
       </nav>
     </aside>
   <main id="assistant">
@@ -31,9 +31,9 @@
     </header>
 
     <section class="stats" aria-label="Dataset totals">
-      <div><span>Experiments</span><strong id="total-experiments">—</strong></div>
-      <div><span>Components</span><strong id="total-components">—</strong></div>
-      <div><span>Recorded runs</span><strong id="total-runs">—</strong></div>
+      <div><img class="stat-icon" src="/static/images/database.png" alt=""><div><span>Experiments</span><strong id="total-experiments">—</strong></div></div>
+      <div><img class="stat-icon" src="/static/images/components.png" alt=""><div><span>Components</span><strong id="total-components">—</strong></div></div>
+      <div><img class="stat-icon" src="/static/images/runs.png" alt=""><div><span>Recorded runs</span><strong id="total-runs">—</strong></div></div>
     </section>
     <p id="summary-status" class="help" role="status" aria-live="polite">Loading dataset totals…</p>
 
@@ -81,7 +81,7 @@
     </section>
 
     <section id="results" aria-labelledby="results-heading" aria-busy="false" hidden>
-      <h2 id="results-heading">Results</h2>
+      <h2 id="results-heading"><img class="icon" src="/static/images/results.png" alt=""> Results</h2>
       <p id="experiment" class="scope" hidden></p>
       <p id="empty-result" hidden>No rows returned.</p>
       <div id="table-container" class="table-container" role="region" aria-label="Results table" tabindex="0" hidden>
@@ -92,7 +92,7 @@
         </table>
       </div>
       <div id="limitations" hidden>
-        <h3>Limitations</h3>
+        <h3><img class="icon" src="/static/images/information.png" alt=""> Limitations</h3>
         <p id="limitations-text"></p>
       </div>
     </section>

@@ -1,23 +1,44 @@
 #!/usr/bin/env bash
-# WSL/Linux: prepare local services and run Justin's backend.
+# WSL/Linux/macOS: prepare local services and run Justin's backend.
 set -euo pipefail
 umask 077
 
-REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-LOCAL_DIR="$(dirname -- "$REPO_DIR")"
+REPO_DIR="$(cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LOCAL_DIR="$(dirname "$REPO_DIR")"
 ENV_PYTHON="$LOCAL_DIR/.venv/bin/python"
 cd "$REPO_DIR"
 
-command -v flock >/dev/null || { echo 'Install the Linux util-linux package (flock is required).' >&2; exit 1; }
+BOOTSTRAP_PYTHON=""
+if [[ -x "$ENV_PYTHON" ]]; then
+    BOOTSTRAP_PYTHON="$ENV_PYTHON"
+else
+    for candidate in python3.12 python3 python3.13 python3.11 \
+        /opt/homebrew/bin/python3.12 /usr/local/bin/python3.12 \
+        /opt/homebrew/bin/python3 /usr/local/bin/python3; do
+        if command -v "$candidate" >/dev/null && "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
+            BOOTSTRAP_PYTHON="$candidate"
+            break
+        fi
+    done
+fi
+[[ -n "$BOOTSTRAP_PYTHON" ]] || { echo 'Install Python 3.11 or newer. On macOS with Homebrew: brew install python@3.12' >&2; exit 1; }
+"$BOOTSTRAP_PYTHON" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else "The local Python environment requires Python 3.11 or newer.")'
+
+# FD 9 stays open in this shell and the application; both platforms use flock(2).
 exec 9>"$LOCAL_DIR/.startup.lock"
-flock -n 9 || { echo 'This project is already starting or running in another terminal.' >&2; exit 1; }
+"$BOOTSTRAP_PYTHON" - <<'PY'
+import fcntl
+try:
+    fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    raise SystemExit('This project is already starting or running in another terminal.')
+PY
 
 if [[ ! -x "$ENV_PYTHON" ]]; then
     echo 'Creating the local Python environment...'
-    python3 -m venv "$LOCAL_DIR/.venv"
+    "$BOOTSTRAP_PYTHON" -m venv "$LOCAL_DIR/.venv"
 fi
-"$ENV_PYTHON" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else "Python 3.11 or newer is required.")'
-REQ_HASH="$(sha256sum requirements.txt | cut -d ' ' -f 1)"
+REQ_HASH="$("$ENV_PYTHON" -c 'import hashlib; from pathlib import Path; print(hashlib.sha256(Path("requirements.txt").read_bytes()).hexdigest())')"
 if [[ ! -f "$LOCAL_DIR/.venv/.requirements-hash" ]] || [[ "$(cat "$LOCAL_DIR/.venv/.requirements-hash")" != "$REQ_HASH" ]]; then
     echo 'Installing project packages...'
     "$ENV_PYTHON" -m pip install --disable-pip-version-check -r requirements.txt
@@ -27,6 +48,7 @@ fi
 "$ENV_PYTHON" - "$REPO_DIR" "$LOCAL_DIR" <<'PY'
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import socket
@@ -88,19 +110,49 @@ managed = not connection_url or (
 
 if managed:
     version_file = data / 'PG_VERSION'
+    wanted = version_file.read_text().strip() if version_file.exists() else None
     candidates = []
     if os.getenv('CSE412_PG_BIN'):
         candidates.append(Path(os.environ['CSE412_PG_BIN']))
-    if version_file.exists():
-        candidates.append(Path('/usr/lib/postgresql') / version_file.read_text().strip() / 'bin')
+    if wanted:
+        candidates.append(Path('/usr/lib/postgresql') / wanted / 'bin')
+    for prefix in (Path('/opt/homebrew'), Path('/usr/local')):
+        if wanted:
+            candidates.append(prefix / 'opt' / f'postgresql@{wanted}' / 'bin')
+        candidates.append(prefix / 'opt/postgresql@16/bin')
+        candidates.append(prefix / 'opt/postgresql/bin')
+        candidates.extend(sorted((prefix / 'opt').glob('postgresql@*/bin'), reverse=True))
+    for versions in (Path('/Applications/Postgres.app/Contents/Versions'),
+                     Path.home() / 'Applications/Postgres.app/Contents/Versions'):
+        if wanted:
+            candidates.append(versions / wanted / 'bin')
+        candidates.append(versions / 'latest/bin')
+        candidates.extend(sorted(versions.glob('*/bin'), reverse=True))
+    if shutil.which('pg_ctl'):
+        candidates.append(Path(shutil.which('pg_ctl')).resolve().parent)
     if shutil.which('pg_config'):
-        candidates.append(Path(subprocess.check_output(['pg_config', '--bindir'], text=True).strip()))
+        config_result = subprocess.run(['pg_config', '--bindir'], capture_output=True, text=True)
+        if config_result.returncode == 0 and config_result.stdout.strip():
+            candidates.append(Path(config_result.stdout.strip()))
     candidates.extend(sorted(Path('/usr/lib/postgresql').glob('*/bin'), reverse=True))
-    binaries = next((candidate for candidate in candidates if all(
-        (candidate / name).is_file() for name in ['initdb', 'pg_ctl', 'psql']
-    )), None)
+    binaries = None
+    for candidate in dict.fromkeys(candidates):
+        if not all((candidate / name).is_file() for name in ['initdb', 'pg_ctl', 'psql', 'postgres']):
+            continue
+        try:
+            version = subprocess.run([str(candidate / 'postgres'), '--version'], capture_output=True, text=True)
+        except OSError:
+            continue
+        major = re.search(r'PostgreSQL\)\s+(\d+)', version.stdout)
+        if version.returncode == 0 and major and (major[1] == wanted if wanted else int(major[1]) >= 16):
+            binaries = candidate
+            break
     if binaries is None:
-        fail('PostgreSQL server tools are required. In Ubuntu install them with: sudo apt install postgresql')
+        requirement = f'PostgreSQL {wanted}' if wanted else 'PostgreSQL 16 or newer'
+        linux_package = f'postgresql-{wanted}' if wanted else 'postgresql'
+        fail(f'{requirement} server tools are required. Ubuntu: sudo apt install {linux_package}. '
+             f'macOS: brew install postgresql@{wanted or "16"}, or install Postgres.app. '
+             'For another location set CSE412_PG_BIN to its bin folder. Existing data was preserved.')
     state.mkdir(mode=0o700, exist_ok=True)
     state.chmod(0o700)
     sockets.mkdir(mode=0o700, exist_ok=True)
@@ -108,7 +160,7 @@ if managed:
         if data.exists() and any(data.iterdir()):
             fail('The local PostgreSQL data folder is incomplete. It was preserved; inspect it before retrying.')
         print('Creating the local PostgreSQL instance...', flush=True)
-        run([binaries / 'initdb', '-D', data, '--auth-local=trust', '--auth-host=reject', '-U', owner, '--no-instructions'])
+        run([binaries / 'initdb', '-D', data, '--encoding=UTF8', '--auth-local=trust', '--auth-host=reject', '-U', owner, '--no-instructions'])
     status = subprocess.run([str(binaries / 'pg_ctl'), '-D', str(data), 'status'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if status.returncode:
         print('Starting local PostgreSQL...', flush=True)
@@ -122,7 +174,7 @@ if managed:
                 fail('The team database dump final_database_dump.sql.gz is missing.')
             admin.execute('CREATE DATABASE cse412_semiconductor')
             print('Loading the team database dump for the first time...', flush=True)
-            with subprocess.Popen(['gzip', '-dc', '--', str(dump)], stdout=subprocess.PIPE,
+            with subprocess.Popen(['gzip', '-dc', str(dump)], stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL) as unpack:
                 try:
                     run([binaries / 'psql', '-X', '-q', '--single-transaction', '-v', 'ON_ERROR_STOP=1',
