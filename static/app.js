@@ -227,13 +227,33 @@ async function loadExperiments() {
   }
 }
 
+async function loadSummary() {
+  const summaryStatus = document.getElementById("summary-status");
+  try {
+    const response = await fetch("/summary", { signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error("Dataset totals unavailable");
+    const totals = await response.json();
+    for (const key of ["experiments", "components", "runs"]) {
+      if (!Number.isInteger(totals[key]) || totals[key] < 0) throw new Error("Unexpected dataset total");
+    }
+    for (const key of ["experiments", "components", "runs"]) {
+      document.getElementById(`total-${key}`).textContent = totals[key].toLocaleString();
+    }
+    summaryStatus.textContent = "";
+  } catch {
+    summaryStatus.textContent = "Dataset totals are unavailable. You can still ask a question.";
+  }
+}
+
 form.addEventListener("submit", ask);
 question.addEventListener("input", () => question.setCustomValidity(""));
 for (const button of examples) {
   button.addEventListener("click", () => {
     question.value = button.dataset.question;
     question.setCustomValidity("");
+    question.focus();
     form.requestSubmit();
   });
 }
 loadExperiments();
+loadSummary();

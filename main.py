@@ -262,6 +262,17 @@ def package_result(name, experiment=None):
 def health():
     return {"status": "ok", "database_checked": False}
 
+@app.get("/summary")
+def summary():
+    try:
+        with database() as connection:
+            return connection.execute("""SELECT
+                (SELECT count(*) FROM cse412.experiment) AS experiments,
+                (SELECT count(*) FROM cse412.component) AS components,
+                (SELECT count(*) FROM cse412.simulation_run) AS runs""").fetchone()
+    except Exception:
+        raise HTTPException(503, "Dataset totals are unavailable.") from None
+
 @app.get("/operations")
 def operations():
     return {"operations": [{"name": k, "description": v["description"], "limitations": v["limitations"]} for k, v in QUERIES.items()]}

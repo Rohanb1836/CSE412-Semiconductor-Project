@@ -9,11 +9,33 @@
   <script src="/static/app.js" defer></script>
 </head>
 <body>
-  <main>
+  <header class="topbar">
+    <a class="brand" href="#assistant">ChipSim</a>
+    <span>Project Dashboard</span>
+    <span class="course">CSE 412</span>
+  </header>
+  <div class="dashboard">
+    <aside class="sidebar" aria-label="Dashboard navigation">
+      <nav>
+        <a href="#assistant" class="current">Assistant</a>
+        <button type="button" data-question="Show experiment configurations">Experiments</button>
+        <button type="button" data-question="List component capabilities">Components</button>
+        <a href="#examples">Example queries</a>
+        <a href="/docs">API help</a>
+      </nav>
+    </aside>
+  <main id="assistant">
     <header>
       <h1>Chip Manufacturing Simulation Assistant</h1>
       <p>Ask about the simulation data, or ask a general question about semiconductor manufacturing.</p>
     </header>
+
+    <section class="stats" aria-label="Dataset totals">
+      <div><span>Experiments</span><strong id="total-experiments">—</strong></div>
+      <div><span>Components</span><strong id="total-components">—</strong></div>
+      <div><span>Recorded runs</span><strong id="total-runs">—</strong></div>
+    </section>
+    <p id="summary-status" class="help" role="status" aria-live="polite">Loading dataset totals…</p>
 
     <section aria-labelledby="question-heading">
       <h2 id="question-heading">Ask a question</h2>
@@ -32,7 +54,7 @@
       </form>
     </section>
 
-    <section aria-labelledby="examples-heading">
+    <section id="examples" aria-labelledby="examples-heading">
       <h2 id="examples-heading">Example questions</h2>
       <p class="help">Select an example to ask it using the experiment selected above.</p>
       <div class="examples">
@@ -76,5 +98,6 @@
     </section>
     <noscript><p>Enable JavaScript in your browser to submit questions and view results.</p></noscript>
   </main>
+  </div>
 </body>
 </html>
