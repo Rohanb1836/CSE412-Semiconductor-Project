@@ -1,0 +1,8 @@
+# LOCAL ONLY: this file belongs in cse412full/.env, outside the Git repository.
+# Replace only the placeholder below with your Gemini API key, then restart.
+GEMINI_API_KEY= JAXON'S_API_KEY
+GEMINI_MODEL=gemini-3.5-flash-lite
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000
+
+# Set this to your real PostgreSQL database using a read-only login.
+DATABASE_URL='postgresql:///cse412_semiconductor?host=JAXON'S_PATH.postgres%2Fsocket&port=55432&user=cse412_reader'
